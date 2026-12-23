@@ -104,6 +104,18 @@ npm run shots      # plain PNG artifacts per section/viewport, for visual review
 
 The visual baselines in `e2e/baselines.spec.ts-snapshots/` are Linux captures from that same image. To regenerate them after an intended visual change, run **Update visual baselines** from the Actions tab on your branch: it captures them and commits them to that branch, and the PR shows the image diff for review. It refuses to run on `main`. Baselines captured on macOS won't match.
 
+### Performance budgets
+
+`.github/workflows/lighthouse.yml` runs Lighthouse CI on every successful Vercel **preview** (mobile, 3 runs, median) and asserts the thresholds in [`lighthouserc.json`](./lighthouserc.json). The job summary shows the medians and each run; the scrubbed HTML/JSON reports are attached as the `lighthouse-report` artifact. `is-crawlable` is skipped because Vercel serves every preview with `X-Robots-Tag: noindex`, which production doesn't. Thresholds come from the baseline recorded in issue #7 and only ever move up:
+
+- Accessibility, Best Practices and SEO don't vary between runs, so they sit at the baseline (100, 100, 86). SEO is 86 only because `/robots.txt` doesn't exist yet; raise it once it does (#8).
+- Performance, LCP and CLS sit at the issue's targets (≥ 90, ≤ 2.5 s, ≤ 0.05), which the baseline already beats; pinning them to the baseline itself would fail on runner noise alone.
+- TBT sits at the baseline's 225 ms, above the 200 ms target: the JS that `/` loads (about 270 kB gzip) keeps it near that line. Lower it when that shrinks.
+
+Previews stay behind Vercel's Deployment Protection. The workflow reaches them with the project's *Protection Bypass for Automation* secret, stored as the GitHub Actions secret `VERCEL_AUTOMATION_BYPASS_SECRET`; it is sent only to this project's preview URLs and scrubbed from the reports before they're saved.
+
+`.github/workflows/js-budget.yml` builds `main` and the PR the same way and compares the JS that `/` loads (gzip, measured by [`scripts/first-load-js.mjs`](./scripts/first-load-js.mjs) from the prerendered HTML). More than +10% fails, unless the PR explains why and carries the `js-budget:justified` label.
+
 ## Design system
 
 See [`DESIGN.md`](./DESIGN.md) for the full recorded system — palette strategy, type ramp, named rules (the numerals-only stencil rule, the byline-not-kicker rule, the reserve-not-secondary-accent rule), and component patterns — derived from the shipped code, kept honest about what's a system rule versus a known interim gap.

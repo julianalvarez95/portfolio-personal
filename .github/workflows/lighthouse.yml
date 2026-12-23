@@ -1,0 +1,100 @@
+# Lighthouse CI against every Vercel preview (issue #7). Vercel reports each
+# deploy back to GitHub as a deployment; when a Preview one succeeds, this
+# runs Lighthouse (mobile, 3 runs, median) on its URL and asserts the budgets
+# in lighthouserc.json. The check lands on the deployed commit, so it shows on
+# the PR next to CI.
+#
+# Previews sit behind Vercel's Deployment Protection, which stays on. Requests
+# carry the project's "Protection Bypass for Automation" secret, stored in
+# GitHub as VERCEL_AUTOMATION_BYPASS_SECRET. Lighthouse copies request headers
+# into its reports, so the secret is scrubbed from them before they're saved
+# as an artifact, and the reports are never sent to public storage.
+name: Lighthouse
+
+on:
+  deployment_status:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lighthouse-${{ github.event.deployment.sha }}
+  cancel-in-progress: true
+
+jobs:
+  lighthouse:
+    name: Lighthouse (preview)
+    if: >-
+      github.event.deployment_status.state == 'success' &&
+      github.event.deployment.environment == 'Preview' &&
+      github.event.deployment_status.creator.login == 'vercel[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PREVIEW_URL: ${{ github.event.deployment_status.environment_url }}
+      BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+      LHCI_VERSION: 0.17.0
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Preview is reachable with the bypass secret
+        run: |
+          if [ -z "$BYPASS_SECRET" ]; then
+            echo "::error::Secret VERCEL_AUTOMATION_BYPASS_SECRET is missing. Generate it in Vercel (Settings > Deployment Protection > Protection Bypass for Automation) and add it in GitHub (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          # Vercel's secrets are plain alphanumerics; anything else would break
+          # the scrub below.
+          if ! [[ "$BYPASS_SECRET" =~ ^[A-Za-z0-9_-]+$ ]]; then
+            echo "::error::VERCEL_AUTOMATION_BYPASS_SECRET has unexpected characters; paste it again from Vercel."
+            exit 1
+          fi
+          # The secret only ever goes to this project's own previews.
+          if ! [[ "$PREVIEW_URL" =~ ^https://portfolio-personal-[a-z0-9]+-julianalvarez00s-projects\.vercel\.app/?$ ]]; then
+            echo "::error::Unexpected preview URL: $PREVIEW_URL"
+            exit 1
+          fi
+          status=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 \
+            -H "x-vercel-protection-bypass: $BYPASS_SECRET" "$PREVIEW_URL")
+          echo "GET $PREVIEW_URL -> $status"
+          if [ "$status" != "200" ]; then
+            echo "::error::Preview answered $status with the bypass header (401/403 means the secret isn't the project's current one)."
+            exit 1
+          fi
+
+      - name: Collect (mobile, 3 runs)
+        id: collect
+        run: |
+          headers=$(jq -cn --arg s "$BYPASS_SECRET" '{"x-vercel-protection-bypass": $s}')
+          npx --yes "@lhci/cli@$LHCI_VERSION" collect --url="$PREVIEW_URL" \
+            --settings.extraHeaders="$headers"
+
+      - name: Save reports without the secret
+        id: scrub
+        if: ${{ !cancelled() && (steps.collect.outcome == 'success' || steps.collect.outcome == 'failure') }}
+        run: |
+          npx --yes "@lhci/cli@$LHCI_VERSION" upload
+          grep -rlF -- "$BYPASS_SECRET" lhci-report | xargs -r sed -i "s/$BYPASS_SECRET/[redacted]/g"
+          if grep -rqF -- "$BYPASS_SECRET" lhci-report; then
+            echo "::error::Secret still present in the reports; not uploading them."
+            rm -rf lhci-report
+            exit 1
+          fi
+
+      - name: Summary
+        if: ${{ !cancelled() && steps.scrub.outcome == 'success' }}
+        run: node scripts/lighthouse-summary.mjs lhci-report "$PREVIEW_URL"
+
+      - if: ${{ !cancelled() && steps.scrub.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: lighthouse-report
+          path: lhci-report/
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Assert budgets (lighthouserc.json)
+        run: npx --yes "@lhci/cli@$LHCI_VERSION" assert
