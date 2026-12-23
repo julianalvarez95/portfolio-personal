@@ -102,7 +102,7 @@ npm run shots      # plain PNG artifacts per section/viewport, for visual review
 
 `.github/workflows/ci.yml` runs on every PR and on `main`: lint, typecheck, `next build` (plus a check that the seed `48c86ba9` survives it) and the four Playwright projects inside the official Playwright Docker image.
 
-The visual baselines in `e2e/baselines.spec.ts-snapshots/` are Linux captures from that same image. To regenerate them after an intended visual change, run **Update visual baselines** from the Actions tab on your branch, download the `visual-baselines-linux` artifact, review the PNGs and commit them. Baselines captured on macOS won't match.
+The visual baselines in `e2e/baselines.spec.ts-snapshots/` are Linux captures from that same image. To regenerate them after an intended visual change, run **Update visual baselines** from the Actions tab on your branch: it captures them and commits them to that branch, and the PR shows the image diff for review. It refuses to run on `main`. Baselines captured on macOS won't match.
 
 ## Design system
 

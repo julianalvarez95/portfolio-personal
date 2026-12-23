@@ -1,7 +1,7 @@
 # Regenerates the visual baselines of e2e/baselines.spec.ts in the official
-# Playwright Linux image (the renderer CI compares against) and uploads them
-# as an artifact. It never commits: updating a baseline is a reviewed change,
-# so someone downloads the artifact, looks at the PNGs and commits them.
+# Playwright Linux image (the renderer CI compares against) and commits them
+# to the branch it was run on. Never on main: a new baseline reaches main only
+# through a PR, where the image diff gets reviewed like any other change.
 name: Update visual baselines
 
 on:
@@ -28,6 +28,9 @@ jobs:
   update:
     name: Capture baselines
     needs: playwright-version
+    if: github.ref != 'refs/heads/main'
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 30
     container:
@@ -39,9 +42,12 @@ jobs:
           npx playwright test e2e/baselines.spec.ts
           --project=desktop-chromium --project=mobile-chromium --project=reduced-motion
           --update-snapshots=all
-      - uses: actions/upload-artifact@v4
-        with:
-          name: visual-baselines-linux
-          path: e2e/baselines.spec.ts-snapshots/*-linux.png
-          if-no-files-found: error
-          retention-days: 14
+      - name: Commit the new baselines to this branch
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add e2e/baselines.spec.ts-snapshots/
+          if git diff --cached --quiet; then echo "Baselines unchanged."; exit 0; fi
+          git commit -m "Update visual baselines (Linux, Playwright image)"
+          git push
