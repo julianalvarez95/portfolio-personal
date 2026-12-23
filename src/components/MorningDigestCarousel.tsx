@@ -132,11 +132,13 @@ export function MorningDigestCarousel({
       </div>
 
       <div className={styles.controls}>
-        {/* Rotation control, first in the tab order as in the WAI-ARIA APG
-            carousel pattern. Hidden under prefers-reduced-motion (CSS):
-            nothing auto-advances there, so there is nothing to pause.
-            Focusing it doesn't count as the transient focus-pause, so
-            "Resume" takes effect while focus is still on the button. */}
+        {/* Rotation control (WCAG 2.2.2), first of the carousel's controls;
+            the active slide's source link comes before it in tab order.
+            Hidden under prefers-reduced-motion (CSS): nothing auto-advances
+            there, so there is nothing to pause. Focusing it doesn't count
+            as the transient focus-pause, so "Resume" takes effect while
+            focus is still on the button (unlike the APG pattern, where
+            focus anywhere in the carousel stops rotation). */}
         <button
           type="button"
           className={`${styles.navButton} ${styles.rotationButton}`}
