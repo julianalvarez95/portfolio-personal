@@ -1,14 +1,22 @@
 .study {
   padding-top: var(--space-9);
-  opacity: 0;
-  transform: translateY(14px) scale(0.98);
   transition: opacity var(--dur-focal) var(--ease-arrival),
     transform var(--dur-focal) var(--ease-arrival);
 }
 
-.study[data-revealed] {
-  opacity: 1;
-  transform: translateY(0) scale(1);
+/* The hidden starting state only applies when scripts run: without JS,
+   Reveal never stamps data-revealed, and the whole case study (stats
+   included) would stay at opacity 0 for a crawler or a no-JS visitor. */
+@media (scripting: enabled) {
+  .study {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+  }
+
+  .study[data-revealed] {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 .study:first-child {
@@ -93,16 +101,22 @@
 }
 
 .statSlot {
-  opacity: 0;
-  transform: translateY(10px);
   transition: opacity var(--dur-focal) var(--ease-arrival),
     transform var(--dur-focal) var(--ease-arrival);
   transition-delay: calc(var(--stagger-normal) * var(--i, 0));
 }
 
-.study[data-revealed] .statSlot {
-  opacity: 1;
-  transform: translateY(0);
+/* Same no-JS guard as .study above. */
+@media (scripting: enabled) {
+  .statSlot {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+
+  .study[data-revealed] .statSlot {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .contributions {

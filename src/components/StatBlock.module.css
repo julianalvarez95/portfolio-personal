@@ -109,6 +109,27 @@
   letter-spacing: var(--tracking-tight);
   color: var(--text-primary);
   font-variant-numeric: tabular-nums slashed-zero;
+  position: relative;
+}
+
+/* The count-up overlay (useCountUp). Hidden unless counting, so without JS
+   only the final value shows. While counting, the final text drops to
+   opacity 0 instead of being removed: it keeps sizing the box, so the
+   changing digits can't shift the layout, and it stays readable to screen
+   readers. */
+.counter {
+  position: absolute;
+  inset: 0;
+  display: none;
+  white-space: nowrap;
+}
+
+.value[data-counting] .counter {
+  display: block;
+}
+
+.value[data-counting] .final {
+  opacity: 0;
 }
 
 .accent {

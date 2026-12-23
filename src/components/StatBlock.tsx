@@ -2,7 +2,7 @@
 
 import { useRef } from "react";
 import { useInView } from "@/lib/useInView";
-import { useCountUp, renderCountUpInitial } from "@/lib/useCountUp";
+import { useCountUp } from "@/lib/useCountUp";
 import { useProximity } from "@/lib/useProximity";
 import styles from "./StatBlock.module.css";
 
@@ -31,7 +31,8 @@ export function StatBlock({
   const { ref: inViewRef, inView } = useInView<HTMLDivElement>();
   const proximityRef = useProximity<HTMLDivElement>(PROXIMITY_PX);
   const valueRef = useRef<HTMLSpanElement>(null);
-  useCountUp(valueRef, value, inView);
+  const counterRef = useRef<HTMLSpanElement>(null);
+  useCountUp(valueRef, counterRef, value, inView);
 
   const setRefs = (el: HTMLDivElement | null) => {
     inViewRef.current = el;
@@ -44,9 +45,23 @@ export function StatBlock({
     .join(" ");
 
   return (
-    <div ref={setRefs} className={classes}>
-      <span ref={valueRef} className={valueClasses}>
-        {renderCountUpInitial(value)}
+    <div ref={setRefs} className={classes} data-stat="">
+      {/*
+        The final value is real text, rendered on the server and kept in the
+        accessibility tree. The count-up runs in the aria-hidden overlay on
+        top of it (see useCountUp), so screen readers never hear the
+        intermediate numbers.
+      */}
+      <span ref={valueRef} className={valueClasses} data-stat-value="">
+        <span className={styles.final} data-stat-final="">
+          {value}
+        </span>
+        <span
+          ref={counterRef}
+          className={styles.counter}
+          data-stat-counter=""
+          aria-hidden="true"
+        />
       </span>
       <span className={styles.label}>{label}</span>
     </div>
