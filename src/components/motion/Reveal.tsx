@@ -55,7 +55,14 @@ export function Reveal({
   }, [threshold, rootMargin]);
 
   return (
-    <div ref={ref} className={className} data-revealed={revealed || undefined}>
+    // data-reveal marks every wrapper, revealed or not, so a test can find
+    // the ones that never flipped (e2e/a11y.spec.ts).
+    <div
+      ref={ref}
+      className={className}
+      data-reveal=""
+      data-revealed={revealed || undefined}
+    >
       {children}
     </div>
   );

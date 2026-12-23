@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import posthog from "posthog-js";
 import { useInView } from "@/lib/useInView";
 import { formatDigestDate } from "@/lib/format";
@@ -8,6 +8,17 @@ import type { DigestSlide } from "@/lib/digest";
 import styles from "./MorningDigestCarousel.module.css";
 
 const AUTO_ADVANCE_MS = 7000;
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+
+function subscribeReducedMotion(onChange: () => void) {
+  const mql = window.matchMedia?.(REDUCED_MOTION_QUERY);
+  mql?.addEventListener("change", onChange);
+  return () => mql?.removeEventListener("change", onChange);
+}
+
+function getReducedMotion() {
+  return window.matchMedia?.(REDUCED_MOTION_QUERY).matches ?? false;
+}
 
 export function MorningDigestCarousel({
   slides,
@@ -19,21 +30,36 @@ export function MorningDigestCarousel({
 }) {
   const { ref, inView } = useInView<HTMLDivElement>({ threshold: 0.3 });
   const [index, setIndex] = useState(0);
+  // Two separate holds on auto-advance. `paused` is transient: hover or
+  // focus inside the carousel, released on leave/blur. `stopped` is the
+  // rotation toggle's explicit, persistent state (WCAG 2.2.2): it holds
+  // across leave/blur and is the only pause a touch user can reach, since
+  // touch has no hover.
   const [paused, setPaused] = useState(false);
-  const reduceMotionRef = useRef(false);
+  const [stopped, setStopped] = useState(false);
+  // Read live, not once at mount: the CSS that hides the pause toggle under
+  // reduced motion reacts live too, and the two must agree, or turning the
+  // setting on mid-visit would hide the toggle while slides keep moving.
+  const reduceMotion = useSyncExternalStore(
+    subscribeReducedMotion,
+    getReducedMotion,
+    () => false
+  );
 
   useEffect(() => {
-    reduceMotionRef.current =
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-  }, []);
-
-  useEffect(() => {
-    if (!inView || paused || reduceMotionRef.current || slides.length <= 1) return;
+    if (
+      !inView ||
+      paused ||
+      stopped ||
+      reduceMotion ||
+      slides.length <= 1
+    )
+      return;
     const id = setInterval(() => {
       setIndex((i) => (i + 1) % slides.length);
     }, AUTO_ADVANCE_MS);
     return () => clearInterval(id);
-  }, [inView, paused, slides.length]);
+  }, [inView, paused, stopped, reduceMotion, slides.length]);
 
   const goTo = useCallback(
     (next: number, direction: "prev" | "next") => {
@@ -49,8 +75,15 @@ export function MorningDigestCarousel({
     <div
       ref={ref}
       className={styles.carousel}
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
+      // Mouse only: a touch tap fires compatibility enter events with no
+      // matching leave until the next tap elsewhere, which would leave the
+      // carousel stuck paused and make the toggle's "Resume" look broken.
+      onPointerEnter={(e) => {
+        if (e.pointerType === "mouse") setPaused(true);
+      }}
+      onPointerLeave={(e) => {
+        if (e.pointerType === "mouse") setPaused(false);
+      }}
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
       role="region"
@@ -99,6 +132,39 @@ export function MorningDigestCarousel({
       </div>
 
       <div className={styles.controls}>
+        {/* Rotation control (WCAG 2.2.2), first of the carousel's controls;
+            the active slide's source link comes before it in tab order.
+            Hidden under prefers-reduced-motion (CSS): nothing auto-advances
+            there, so there is nothing to pause. Focusing it doesn't count
+            as the transient focus-pause, so "Resume" takes effect while
+            focus is still on the button (unlike the APG pattern, where
+            focus anywhere in the carousel stops rotation). */}
+        <button
+          type="button"
+          className={`${styles.navButton} ${styles.rotationButton}`}
+          onClick={() => setStopped((s) => !s)}
+          onFocus={(e) => e.stopPropagation()}
+          aria-label={
+            stopped ? "Resume digest auto-advance" : "Pause digest auto-advance"
+          }
+        >
+          <svg
+            width="10"
+            height="10"
+            viewBox="0 0 10 10"
+            aria-hidden="true"
+            focusable="false"
+          >
+            {stopped ? (
+              <path d="M2 1 L9 5 L2 9 Z" fill="currentColor" />
+            ) : (
+              <>
+                <rect x="2" y="1" width="2" height="8" fill="currentColor" />
+                <rect x="6" y="1" width="2" height="8" fill="currentColor" />
+              </>
+            )}
+          </svg>
+        </button>
         <button
           type="button"
           className={styles.navButton}
@@ -110,7 +176,9 @@ export function MorningDigestCarousel({
         <div
           className={styles.progress}
           data-draining={
-            inView && !paused && slides.length > 1 ? "" : undefined
+            inView && !paused && !stopped && slides.length > 1
+              ? ""
+              : undefined
           }
         >
           {/* key={index} remounts the fill on every advance, restarting its
