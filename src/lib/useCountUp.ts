@@ -51,62 +51,97 @@ function render(segments: Segment[], progress: number): string {
     .join("");
 }
 
-/** The zero-progress render of a stat string — the SSR/first-paint text. */
+/** The zero-progress render of a stat string — the counter's first frame. */
 export function renderCountUpInitial(value: string): string {
   return render(parseSegments(value), 0);
+}
+
+function isOnScreen(el: HTMLElement): boolean {
+  const rect = el.getBoundingClientRect();
+  return (
+    rect.bottom > 0 &&
+    rect.right > 0 &&
+    rect.top < window.innerHeight &&
+    rect.left < window.innerWidth
+  );
 }
 
 /**
  * Animates the numeric portions of a stat string (e.g. "94%", "566K+",
  * "38%→80%+") from 0 to their target while leaving surrounding text intact.
- * Runs once, when `active` first becomes true.
  *
- * Writes straight to `ref.current.textContent` instead of `setState`: the
- * previous version re-rendered its StatBlock on every animation frame, and
- * this page mounts 10+ of them simultaneously. Harmless while the page is
- * static, but a re-render storm competing with motion.dev for the main
- * thread is how a StatBlock janks and motion gets blamed for it.
+ * The final value is what the server renders and what stays in the
+ * accessibility tree: `root` holds it as real text, and the count-up runs
+ * in `counter`, an aria-hidden overlay laid over it. While counting,
+ * `root` carries `data-counting`, which StatBlock's CSS uses to fade the
+ * final text out (opacity only, so it keeps sizing the box: no layout
+ * shift) and show the overlay. Without JS none of this runs, so a crawler,
+ * a share preview or a no-JS visitor reads the real number.
+ *
+ * Only stats that are off screen when the page hydrates are rewound to 0,
+ * and they count up the first time `active` turns true. A stat already on
+ * screen keeps its final value: rewinding a number the visitor is reading
+ * would be a visible flash. prefers-reduced-motion skips the count-up.
+ *
+ * Writes straight to the DOM instead of `setState`: the page mounts 10+
+ * StatBlocks, and a re-render per animation frame competing with
+ * motion.dev for the main thread is how a StatBlock janks.
  */
-export function useCountUp<T extends HTMLElement>(
-  ref: RefObject<T | null>,
+export function useCountUp<T extends HTMLElement, C extends HTMLElement>(
+  root: RefObject<T | null>,
+  counter: RefObject<C | null>,
   value: string,
   active: boolean,
   duration = 900
 ): void {
-  const segments = useRef(parseSegments(value));
+  const primedRef = useRef(false);
   const startedRef = useRef(false);
 
   useEffect(() => {
-    segments.current = parseSegments(value);
-    if (!startedRef.current && ref.current) {
-      ref.current.textContent = render(segments.current, 0);
-    }
-  }, [value, ref]);
+    const rootEl = root.current;
+    const counterEl = counter.current;
+    if (!rootEl || !counterEl || primedRef.current) return;
+
+    const segments = parseSegments(value);
+    if (segments.every((s) => s.type === "text")) return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    if (isOnScreen(rootEl)) return;
+
+    counterEl.textContent = render(segments, 0);
+    rootEl.setAttribute("data-counting", "");
+    primedRef.current = true;
+  }, [value, root, counter]);
 
   useEffect(() => {
-    if (!active || startedRef.current || !ref.current) return;
+    if (!active || !primedRef.current || startedRef.current) return;
+    const rootEl = root.current;
+    const counterEl = counter.current;
+    if (!rootEl || !counterEl) return;
     startedRef.current = true;
 
-    const reduceMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-
-    if (reduceMotion || segments.current.every((s) => s.type === "text")) {
-      ref.current.textContent = render(segments.current, 1);
-      return;
-    }
-
+    const segments = parseSegments(value);
     const start = performance.now();
-    let frame: number;
+    let frame = 0;
+    let finished = false;
 
     const tick = (now: number) => {
       const progress = Math.min(1, (now - start) / duration);
       const eased = 1 - Math.pow(1 - progress, 3);
-      if (ref.current) ref.current.textContent = render(segments.current, eased);
-      if (progress < 1) frame = requestAnimationFrame(tick);
+      if (progress < 1) {
+        counterEl.textContent = render(segments, eased);
+        frame = requestAnimationFrame(tick);
+        return;
+      }
+      finished = true;
+      rootEl.removeAttribute("data-counting");
+      counterEl.textContent = "";
     };
 
     frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [active, duration, ref]);
+    return () => {
+      cancelAnimationFrame(frame);
+      // Unmounted (or re-run) mid-count: allow a later run to finish it.
+      if (!finished) startedRef.current = false;
+    };
+  }, [active, duration, root, counter, value]);
 }
