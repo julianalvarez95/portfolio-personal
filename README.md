@@ -106,7 +106,11 @@ The visual baselines in `e2e/baselines.spec.ts-snapshots/` are Linux captures fr
 
 ### Performance budgets
 
-`.github/workflows/lighthouse.yml` runs Lighthouse CI on every successful Vercel **preview** (mobile, 3 runs, median) and asserts the thresholds in [`lighthouserc.json`](./lighthouserc.json). The job summary shows the medians and each run; the scrubbed HTML/JSON reports are attached as the `lighthouse-report` artifact. `is-crawlable` is skipped because Vercel serves every preview with `X-Robots-Tag: noindex`, which production doesn't. Thresholds come from the first baseline recorded in issue #7 and only ever move up.
+`.github/workflows/lighthouse.yml` runs Lighthouse CI on every successful Vercel **preview** (mobile, 3 runs, median) and asserts the thresholds in [`lighthouserc.json`](./lighthouserc.json). The job summary shows the medians and each run; the scrubbed HTML/JSON reports are attached as the `lighthouse-report` artifact. `is-crawlable` is skipped because Vercel serves every preview with `X-Robots-Tag: noindex`, which production doesn't. Thresholds come from the baseline recorded in issue #7 and only ever move up:
+
+- Accessibility, Best Practices and SEO don't vary between runs, so they sit at the baseline (100, 100, 86). SEO is 86 only because `/robots.txt` doesn't exist yet; raise it once it does (#8).
+- Performance, LCP and CLS sit at the issue's targets (≥ 90, ≤ 2.5 s, ≤ 0.05), which the baseline already beats; pinning them to the baseline itself would fail on runner noise alone.
+- TBT sits at the baseline's 225 ms, above the 200 ms target: the JS that `/` loads (about 270 kB gzip) keeps it near that line. Lower it when that shrinks.
 
 Previews stay behind Vercel's Deployment Protection. The workflow reaches them with the project's *Protection Bypass for Automation* secret, stored as the GitHub Actions secret `VERCEL_AUTOMATION_BYPASS_SECRET`; it is sent only to this project's preview URLs and scrubbed from the reports before they're saved.
 

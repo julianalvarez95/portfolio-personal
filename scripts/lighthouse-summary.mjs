@@ -30,14 +30,24 @@ const scriptKb = (lhr) =>
   (lhr.audits["resource-summary"]?.details?.items ?? []).find((i) => i.resourceType === "script")
     ?.transferSize / 1024;
 
+// Thresholds are read from lighthouserc.json, the one place they live.
+const assertions = JSON.parse(readFileSync("lighthouserc.json", "utf8")).ci.assert.assertions;
+const limit = (key, fmt) => {
+  const opts = assertions[key]?.[1] ?? {};
+  if (opts.minScore !== undefined) return opts.minScore === 1 ? "= 100" : `≥ ${Math.round(opts.minScore * 100)}`;
+  if (opts.maxNumericValue !== undefined) return `≤ ${fmt(opts.maxNumericValue)}`;
+  return "";
+};
+const ms = (v) => `${Math.round(v)} ms`;
+
 const rows = [
-  ["Performance", score("performance"), (v) => `${v}`, "≥ 90"],
-  ["Accessibility", score("accessibility"), (v) => `${v}`, "= 100"],
-  ["Best Practices", score("best-practices"), (v) => `${v}`, "≥ 95"],
-  ["SEO (without is-crawlable)", score("seo"), (v) => `${v}`, "≥ 95"],
-  ["CLS", audit("cumulative-layout-shift"), (v) => v.toFixed(3), "≤ 0.05"],
-  ["LCP", audit("largest-contentful-paint"), (v) => `${Math.round(v)} ms`, "≤ 2500 ms"],
-  ["TBT", audit("total-blocking-time"), (v) => `${Math.round(v)} ms`, "≤ 200 ms"],
+  ["Performance", score("performance"), (v) => `${v}`, limit("categories:performance")],
+  ["Accessibility", score("accessibility"), (v) => `${v}`, limit("categories:accessibility")],
+  ["Best Practices", score("best-practices"), (v) => `${v}`, limit("categories:best-practices")],
+  ["SEO (without is-crawlable)", score("seo"), (v) => `${v}`, limit("categories:seo")],
+  ["CLS", audit("cumulative-layout-shift"), (v) => v.toFixed(3), limit("cumulative-layout-shift", (v) => `${v}`)],
+  ["LCP", audit("largest-contentful-paint"), ms, limit("largest-contentful-paint", ms)],
+  ["TBT", audit("total-blocking-time"), ms, limit("total-blocking-time", ms)],
   ["FCP", audit("first-contentful-paint"), (v) => `${Math.round(v)} ms`, ""],
   ["Speed Index", audit("speed-index"), (v) => `${Math.round(v)} ms`, ""],
   ["Script transferred", scriptKb, (v) => `${v.toFixed(1)} kB`, ""],
@@ -66,7 +76,7 @@ const md = [
   "",
   `URL: ${expected ?? lhrs[0]?.requestedUrl} · Lighthouse ${lhrs[0]?.lighthouseVersion}`,
   "",
-  "| metric | median | runs | target |",
+  "| metric | median | runs | threshold |",
   "|---|---:|---|---|",
   ...rows.map(([name, get, fmt, target]) => {
     const vals = lhrs.map(get);
