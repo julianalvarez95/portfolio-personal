@@ -144,22 +144,6 @@
   background: var(--accent-solid);
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .liveDot {
-    animation: dotPulse 2.4s var(--ease-out-strong) infinite;
-  }
-}
-
-@keyframes dotPulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.25;
-  }
-}
-
 /* Honest fallback state — MOCK_DIGESTS is synthetic content shaped to
    resemble the real feed; a technical hiring manager will check, so this
    never claims "Live." No pulse: a static plate, not a signal. */

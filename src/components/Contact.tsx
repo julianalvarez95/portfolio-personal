@@ -8,9 +8,11 @@ import { BrandIcon } from "./icons/BrandIcon";
 import styles from "./Contact.module.css";
 
 export function Contact() {
-  const educationLine = site.education
-    .map((e) => (e.period ? `${e.school} (${e.period})` : e.school))
-    .join(" · ");
+  // One sentence, not a dot-separated list: the facts stay in site.ts.
+  const schools = site.education.map((e) =>
+    e.period ? `${e.school} (${e.period})` : e.school
+  );
+  const educationLine = `Studied at ${schools.slice(0, -1).join(", ")} and ${schools[schools.length - 1]}.`;
 
   return (
     <section id="contact" className="section">

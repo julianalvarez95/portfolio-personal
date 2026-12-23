@@ -8,11 +8,24 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: `${site.name} — ${site.role}`,
   description: site.summary,
-  metadataBase: new URL("https://julianalvarez.dev"),
+  // The project's production domain on Vercel (custom domain if one is set),
+  // so share previews never point at a host that doesn't serve the site.
+  metadataBase: new URL(
+    process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : "https://julianalvarez-portfolio.vercel.app"
+  ),
+  // Share previews (WhatsApp, LinkedIn) cut long text, so they carry the
+  // one-line tagline; the full summary stays as the page description.
   openGraph: {
     title: `${site.name} — ${site.role}`,
-    description: site.summary,
+    description: site.tagline,
     type: "profile",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: `${site.name} — ${site.role}`,
+    description: site.tagline,
   },
 };
 
