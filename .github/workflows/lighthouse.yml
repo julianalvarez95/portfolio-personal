@@ -66,13 +66,15 @@ jobs:
           fi
 
       - name: Collect (mobile, 3 runs)
+        id: collect
         run: |
           headers=$(jq -cn --arg s "$BYPASS_SECRET" '{"x-vercel-protection-bypass": $s}')
           npx --yes "@lhci/cli@$LHCI_VERSION" collect --url="$PREVIEW_URL" \
             --settings.extraHeaders="$headers"
 
       - name: Save reports without the secret
-        if: ${{ !cancelled() }}
+        id: scrub
+        if: ${{ !cancelled() && (steps.collect.outcome == 'success' || steps.collect.outcome == 'failure') }}
         run: |
           npx --yes "@lhci/cli@$LHCI_VERSION" upload
           grep -rlF -- "$BYPASS_SECRET" lhci-report | xargs -r sed -i "s/$BYPASS_SECRET/[redacted]/g"
@@ -83,10 +85,10 @@ jobs:
           fi
 
       - name: Summary
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.scrub.outcome == 'success' }}
         run: node scripts/lighthouse-summary.mjs lhci-report "$PREVIEW_URL"
 
-      - if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() && steps.scrub.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
           name: lighthouse-report
