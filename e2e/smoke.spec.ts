@@ -26,6 +26,8 @@ test.describe("smoke", () => {
     await page.goto("/");
     await expect(page).toHaveTitle(/Julian Alvarez/);
     await expect(page).toHaveTitle(/AI Product Manager/);
+    // DELIBERATELY BROKEN (throwaway PR to prove the CI gate fails). Do not merge.
+    await expect(page).toHaveTitle(/This title does not exist/);
   });
 
   test("every section from the nav is present exactly once", async ({ page }) => {
