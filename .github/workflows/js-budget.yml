@@ -1,0 +1,55 @@
+# First Load JS budget for `/` (issue #7): builds main and this PR the same
+# way and fails if the JS that `/` loads grew more than 10% (gzip), unless the
+# PR carries the `js-budget:justified` label and says why in its description.
+name: JS budget
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: js-budget-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  budget:
+    name: First Load JS budget (/)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: pr
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            pr/package-lock.json
+            base/package-lock.json
+
+      - name: Build main
+        working-directory: base
+        run: npm ci && npm run build
+      - name: Build this PR
+        working-directory: pr
+        run: npm ci && npm run build
+
+      - name: Measure (same script for both)
+        run: |
+          node pr/scripts/first-load-js.mjs base > base.json
+          node pr/scripts/first-load-js.mjs pr > pr.json
+
+      - name: Compare
+        env:
+          JUSTIFIED: ${{ contains(github.event.pull_request.labels.*.name, 'js-budget:justified') }}
+        run: |
+          node pr/scripts/first-load-js.mjs --compare base.json pr.json --max-growth 0.10 \
+            $([ "$JUSTIFIED" = "true" ] && echo --justified)

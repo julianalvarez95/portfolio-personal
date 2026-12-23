@@ -1,0 +1,66 @@
+#!/usr/bin/env node
+// Reads the Lighthouse CI filesystem upload (lhci-report/manifest.json) and
+// writes the medians of the 3 runs as a markdown table — to stdout and, in
+// Actions, to the job summary. Fails if any run didn't load the preview
+// itself (Vercel's login page, an error page, a redirect elsewhere), so a
+// blocked preview can never pass as a fast page (issue #7).
+//
+//   node scripts/lighthouse-summary.mjs <outputDir> <expected-url>
+import { readFileSync, appendFileSync } from "node:fs";
+
+const [dir = "lhci-report", expected] = process.argv.slice(2);
+const manifest = JSON.parse(readFileSync(`${dir}/manifest.json`, "utf8"));
+const lhrs = manifest.map((m) => JSON.parse(readFileSync(m.jsonPath, "utf8")));
+
+const problems = [];
+for (const lhr of lhrs) {
+  if (lhr.runtimeError) problems.push(`runtime error: ${lhr.runtimeError.code}`);
+  if (expected && new URL(lhr.finalDisplayedUrl).origin !== new URL(expected).origin) {
+    problems.push(`ended on ${new URL(lhr.finalDisplayedUrl).origin} instead of the preview`);
+  }
+}
+
+const median = (xs) => {
+  const s = [...xs].sort((a, b) => a - b);
+  return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
+};
+const score = (id) => (lhr) => Math.round((lhr.categories[id]?.score ?? 0) * 100);
+const audit = (id) => (lhr) => lhr.audits[id]?.numericValue ?? NaN;
+const scriptKb = (lhr) =>
+  (lhr.audits["resource-summary"]?.details?.items ?? []).find((i) => i.resourceType === "script")
+    ?.transferSize / 1024;
+
+const rows = [
+  ["Performance", score("performance"), (v) => `${v}`, "≥ 90"],
+  ["Accessibility", score("accessibility"), (v) => `${v}`, "= 100"],
+  ["Best Practices", score("best-practices"), (v) => `${v}`, "≥ 95"],
+  ["SEO (without is-crawlable)", score("seo"), (v) => `${v}`, "≥ 95"],
+  ["CLS", audit("cumulative-layout-shift"), (v) => v.toFixed(3), "≤ 0.05"],
+  ["LCP", audit("largest-contentful-paint"), (v) => `${Math.round(v)} ms`, "≤ 2500 ms"],
+  ["TBT", audit("total-blocking-time"), (v) => `${Math.round(v)} ms`, "≤ 200 ms"],
+  ["FCP", audit("first-contentful-paint"), (v) => `${Math.round(v)} ms`, ""],
+  ["Speed Index", audit("speed-index"), (v) => `${Math.round(v)} ms`, ""],
+  ["Script transferred", scriptKb, (v) => `${v.toFixed(1)} kB`, ""],
+];
+
+const md = [
+  `### Lighthouse, mobile, median of ${lhrs.length} runs`,
+  "",
+  `URL: ${expected ?? lhrs[0]?.requestedUrl} · Lighthouse ${lhrs[0]?.lighthouseVersion}`,
+  "",
+  "| metric | median | runs | target |",
+  "|---|---:|---|---|",
+  ...rows.map(([name, get, fmt, target]) => {
+    const vals = lhrs.map(get);
+    return `| ${name} | **${fmt(median(vals))}** | ${vals.map(fmt).join(" · ")} | ${target} |`;
+  }),
+  "",
+  ...(problems.length ? ["**Not a valid measurement:**", ...problems.map((p) => `- ${p}`), ""] : []),
+].join("\n");
+
+process.stdout.write(md);
+if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
+if (problems.length) {
+  console.error(`::error::Lighthouse did not measure the preview: ${problems.join("; ")}`);
+  process.exit(1);
+}
