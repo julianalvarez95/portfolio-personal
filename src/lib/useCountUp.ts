@@ -71,9 +71,9 @@ function isOnScreen(el: HTMLElement): boolean {
  * "38%→80%+") from 0 to their target while leaving surrounding text intact.
  *
  * The final value is what the server renders and what stays in the
- * accessibility tree: `root` holds it as real text, and the count-up runs
- * in `counter`, an aria-hidden overlay laid over it. While counting,
- * `root` carries `data-counting`, which StatBlock's CSS uses to fade the
+ * accessibility tree: `rootRef` holds it as real text, and the count-up runs
+ * in `counterRef`, an aria-hidden overlay laid over it. While counting,
+ * `rootRef` carries `data-counting`, which StatBlock's CSS uses to fade the
  * final text out (opacity only, so it keeps sizing the box: no layout
  * shift) and show the overlay. Without JS none of this runs, so a crawler,
  * a share preview or a no-JS visitor reads the real number.
@@ -88,8 +88,8 @@ function isOnScreen(el: HTMLElement): boolean {
  * motion.dev for the main thread is how a StatBlock janks.
  */
 export function useCountUp<T extends HTMLElement, C extends HTMLElement>(
-  root: RefObject<T | null>,
-  counter: RefObject<C | null>,
+  rootRef: RefObject<T | null>,
+  counterRef: RefObject<C | null>,
   value: string,
   active: boolean,
   duration = 900
@@ -98,22 +98,22 @@ export function useCountUp<T extends HTMLElement, C extends HTMLElement>(
   const startedRef = useRef(false);
 
   useEffect(() => {
-    if (!root.current || !counter.current || primedRef.current) return;
+    if (!rootRef.current || !counterRef.current || primedRef.current) return;
 
     const segments = parseSegments(value);
     if (segments.every((s) => s.type === "text")) return;
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
-    if (isOnScreen(root.current)) return;
+    if (isOnScreen(rootRef.current)) return;
 
-    counter.current.textContent = render(segments, 0);
-    root.current.setAttribute("data-counting", "");
+    counterRef.current.textContent = render(segments, 0);
+    rootRef.current.setAttribute("data-counting", "");
     primedRef.current = true;
-  }, [value, root, counter]);
+  }, [value, rootRef, counterRef]);
 
   useEffect(() => {
     if (!active || !primedRef.current || startedRef.current) return;
-    const rootEl = root.current;
-    const counterEl = counter.current;
+    const rootEl = rootRef.current;
+    const counterEl = counterRef.current;
     if (!rootEl || !counterEl) return;
     startedRef.current = true;
 
@@ -141,5 +141,5 @@ export function useCountUp<T extends HTMLElement, C extends HTMLElement>(
       // Unmounted (or re-run) mid-count: allow a later run to finish it.
       if (!finished) startedRef.current = false;
     };
-  }, [active, duration, root, counter, value]);
+  }, [active, duration, rootRef, counterRef, value]);
 }
