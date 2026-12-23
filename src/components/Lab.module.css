@@ -120,6 +120,7 @@
 }
 
 .liveTag,
+.staleTag,
 .simulatedTag {
   display: inline-flex;
   align-items: center;
@@ -142,6 +143,21 @@
   height: 6px;
   border-radius: 50%;
   background: var(--accent-solid);
+}
+
+/* Real feed, stopped: the agent's own output, but more than 48 h old.
+   Brass because it is held, not current (a passed node, not the live step);
+   a solid round dot, same shape as Live, because unlike the simulated feed
+   it is real. No pulse. */
+.staleTag {
+  color: var(--material-reserve);
+}
+
+.staleDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--material-reserve);
 }
 
 /* Honest fallback state — MOCK_DIGESTS is synthetic content shaped to
@@ -178,7 +194,8 @@
 }
 
 @media (max-width: 560px) {
-  .liveTag {
+  .liveTag,
+  .staleTag {
     padding-left: 0;
     border-left: none;
   }
