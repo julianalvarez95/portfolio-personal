@@ -98,8 +98,7 @@ a {
 
 /*
   Backstop for hand-authored animations that live outside the duration
-  tokens (Lab.module.css's dotPulse, LabDiagram.module.css's travel) — both
-  already carry their own prefers-reduced-motion guard, but this net keeps
+  tokens (LabDiagram.module.css's travel) — it already carries their own prefers-reduced-motion guard, but this net keeps
   a future one from shipping without it.
 */
 @media (prefers-reduced-motion: reduce) {

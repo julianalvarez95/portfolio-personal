@@ -202,7 +202,7 @@
   components must always read a --dur-* or --duration-standard token
   instead of a literal duration: one edit here disarms every token-driven
   transition at once. Hand-authored animations outside the token system
-  (e.g. Lab.module.css's dotPulse, LabDiagram.module.css's travel) still
+  (e.g. LabDiagram.module.css's travel) still
   need their own prefers-reduced-motion guard — see the safety net in
   globals.css.
 */
