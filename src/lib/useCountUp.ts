@@ -98,17 +98,15 @@ export function useCountUp<T extends HTMLElement, C extends HTMLElement>(
   const startedRef = useRef(false);
 
   useEffect(() => {
-    const rootEl = root.current;
-    const counterEl = counter.current;
-    if (!rootEl || !counterEl || primedRef.current) return;
+    if (!root.current || !counter.current || primedRef.current) return;
 
     const segments = parseSegments(value);
     if (segments.every((s) => s.type === "text")) return;
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
-    if (isOnScreen(rootEl)) return;
+    if (isOnScreen(root.current)) return;
 
-    counterEl.textContent = render(segments, 0);
-    rootEl.setAttribute("data-counting", "");
+    counter.current.textContent = render(segments, 0);
+    root.current.setAttribute("data-counting", "");
     primedRef.current = true;
   }, [value, root, counter]);
 
