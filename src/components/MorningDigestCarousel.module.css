@@ -120,6 +120,14 @@
   transform: scale(0.94);
 }
 
+/* Nothing auto-advances under reduced motion (see the component), so the
+   pause/resume toggle would control nothing there. */
+@media (prefers-reduced-motion: reduce) {
+  .rotationButton {
+    display: none;
+  }
+}
+
 .progress {
   flex: 1;
   height: 2px;

@@ -19,7 +19,13 @@ export function MorningDigestCarousel({
 }) {
   const { ref, inView } = useInView<HTMLDivElement>({ threshold: 0.3 });
   const [index, setIndex] = useState(0);
+  // Two separate holds on auto-advance. `paused` is transient: hover or
+  // focus inside the carousel, released on leave/blur. `stopped` is the
+  // rotation toggle's explicit, persistent state (WCAG 2.2.2): it holds
+  // across leave/blur and is the only pause a touch user can reach, since
+  // touch has no hover.
   const [paused, setPaused] = useState(false);
+  const [stopped, setStopped] = useState(false);
   const reduceMotionRef = useRef(false);
 
   useEffect(() => {
@@ -28,12 +34,19 @@ export function MorningDigestCarousel({
   }, []);
 
   useEffect(() => {
-    if (!inView || paused || reduceMotionRef.current || slides.length <= 1) return;
+    if (
+      !inView ||
+      paused ||
+      stopped ||
+      reduceMotionRef.current ||
+      slides.length <= 1
+    )
+      return;
     const id = setInterval(() => {
       setIndex((i) => (i + 1) % slides.length);
     }, AUTO_ADVANCE_MS);
     return () => clearInterval(id);
-  }, [inView, paused, slides.length]);
+  }, [inView, paused, stopped, slides.length]);
 
   const goTo = useCallback(
     (next: number, direction: "prev" | "next") => {
@@ -49,8 +62,15 @@ export function MorningDigestCarousel({
     <div
       ref={ref}
       className={styles.carousel}
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
+      // Mouse only: a touch tap fires compatibility enter events with no
+      // matching leave until the next tap elsewhere, which would leave the
+      // carousel stuck paused and make the toggle's "Resume" look broken.
+      onPointerEnter={(e) => {
+        if (e.pointerType === "mouse") setPaused(true);
+      }}
+      onPointerLeave={(e) => {
+        if (e.pointerType === "mouse") setPaused(false);
+      }}
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
       role="region"
@@ -99,6 +119,37 @@ export function MorningDigestCarousel({
       </div>
 
       <div className={styles.controls}>
+        {/* Rotation control, first in the tab order as in the WAI-ARIA APG
+            carousel pattern. Hidden under prefers-reduced-motion (CSS):
+            nothing auto-advances there, so there is nothing to pause.
+            Focusing it doesn't count as the transient focus-pause, so
+            "Resume" takes effect while focus is still on the button. */}
+        <button
+          type="button"
+          className={`${styles.navButton} ${styles.rotationButton}`}
+          onClick={() => setStopped((s) => !s)}
+          onFocus={(e) => e.stopPropagation()}
+          aria-label={
+            stopped ? "Resume digest auto-advance" : "Pause digest auto-advance"
+          }
+        >
+          <svg
+            width="10"
+            height="10"
+            viewBox="0 0 10 10"
+            aria-hidden="true"
+            focusable="false"
+          >
+            {stopped ? (
+              <path d="M2 1 L9 5 L2 9 Z" fill="currentColor" />
+            ) : (
+              <>
+                <rect x="2" y="1" width="2" height="8" fill="currentColor" />
+                <rect x="6" y="1" width="2" height="8" fill="currentColor" />
+              </>
+            )}
+          </svg>
+        </button>
         <button
           type="button"
           className={styles.navButton}
@@ -110,7 +161,9 @@ export function MorningDigestCarousel({
         <div
           className={styles.progress}
           data-draining={
-            inView && !paused && slides.length > 1 ? "" : undefined
+            inView && !paused && !stopped && slides.length > 1
+              ? ""
+              : undefined
           }
         >
           {/* key={index} remounts the fill on every advance, restarting its
