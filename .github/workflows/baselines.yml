@@ -6,10 +6,6 @@ name: Update visual baselines
 
 on:
   workflow_dispatch:
-  # TEMPORARY, removed in the same PR: lets the first Linux baselines be
-  # generated from a branch before this file exists on main.
-  push:
-    branches: [ci/gate]
 
 permissions:
   contents: read
