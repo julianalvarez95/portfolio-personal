@@ -9,7 +9,14 @@ import styles from "./MorningDigestCarousel.module.css";
 
 const AUTO_ADVANCE_MS = 7000;
 
-export function MorningDigestCarousel({ slides }: { slides: DigestSlide[] }) {
+export function MorningDigestCarousel({
+  slides,
+  ariaLabel,
+}: {
+  slides: DigestSlide[];
+  /** Must match the Lab badge's state: live, stale or simulated. */
+  ariaLabel: string;
+}) {
   const { ref, inView } = useInView<HTMLDivElement>({ threshold: 0.3 });
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -48,7 +55,7 @@ export function MorningDigestCarousel({ slides }: { slides: DigestSlide[] }) {
       onBlur={() => setPaused(false)}
       role="region"
       aria-roledescription="carousel"
-      aria-label="Morning digest — live output from homelab-gitops"
+      aria-label={ariaLabel}
     >
       <div className={styles.viewport}>
         <div

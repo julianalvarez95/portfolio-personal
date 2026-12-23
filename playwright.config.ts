@@ -68,6 +68,10 @@ export default defineConfig({
       // set, so the suite always exercises the deterministic MOCK_DIGESTS
       // fallback. See e2e/fixtures.ts and e2e/digest.spec.ts.
       DIGEST_READ_SECRET: "",
+      // Turns on the test-only route src/app/e2e-fixtures/digest-feed/[state],
+      // which renders the live and stale badge states the home page can't
+      // reach without a secret. Unset in every other build (404 there).
+      E2E_FIXTURES: "1",
     },
   },
 });

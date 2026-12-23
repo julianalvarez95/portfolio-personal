@@ -96,16 +96,109 @@ const MOCK_DIGESTS: Digest[] = [
   },
 ];
 
-export type DigestResult = { digests: Digest[]; live: boolean };
+export type FeedState = "live" | "stale" | "simulated";
+
+export type FeedStatus = {
+  state: FeedState;
+  /** generatedAt of the newest digest, or null when there are none. */
+  newestGeneratedAt: string | null;
+  /** Whole hours since the newest digest, or null when there are none. */
+  ageHours: number | null;
+};
 
 /**
  * `live: false` means MOCK_DIGESTS shipped — synthetic content written to
- * closely resemble the real agent's output. The primary visitor is a
- * technical hiring manager inclined to verify, so the UI must label this
- * state honestly instead of presenting invented headlines as "Live" (see
- * PRODUCT.md's Capabilities and Constraints).
+ * closely resemble the real agent's output. `live: true` only means the
+ * fetch reached digest-agent; whether that output is still current is
+ * `status.state` (see getFeedStatus). The primary visitor is a technical
+ * hiring manager inclined to verify, so the UI must label every degraded
+ * state honestly instead of presenting it as "Live" (see PRODUCT.md's
+ * Capabilities and Constraints and principle 5).
  */
-export async function getDigests(): Promise<DigestResult> {
+export type DigestResult = { digests: Digest[]; live: boolean; status: FeedStatus };
+
+/** The CronJob runs daily; past this, the feed has stopped, not paused. */
+export const STALE_AFTER_HOURS = 48;
+const HOUR_MS = 60 * 60 * 1000;
+
+function newestDigestTime(digests: Digest[]): number | null {
+  let newest: number | null = null;
+  for (const digest of digests) {
+    const t = Date.parse(digest.generatedAt);
+    if (!Number.isNaN(t) && (newest === null || t > newest)) newest = t;
+  }
+  return newest;
+}
+
+/**
+ * Three states, decided in this order:
+ * - simulated: the fallback MOCK_DIGESTS shipped, whatever their dates say.
+ * - stale: the real feed answered, but its newest digest is more than
+ *   STALE_AFTER_HOURS old (or it has no datable digest at all).
+ * - live: the real feed answered with a digest from the last 48 h.
+ * Doesn't assume digest-agent returns newest first.
+ */
+export function getFeedStatus(digests: Digest[], live: boolean, now: Date): FeedStatus {
+  const newest = newestDigestTime(digests);
+  const ageMs = newest === null ? null : Math.max(0, now.getTime() - newest);
+  const ageHours = ageMs === null ? null : Math.floor(ageMs / HOUR_MS);
+  const newestGeneratedAt = newest === null ? null : new Date(newest).toISOString();
+
+  let state: FeedState;
+  if (!live) state = "simulated";
+  else if (ageMs === null || ageMs > STALE_AFTER_HOURS * HOUR_MS) state = "stale";
+  else state = "live";
+
+  return { state, newestGeneratedAt, ageHours };
+}
+
+function lastRunPhrase(status: FeedStatus): string {
+  if (status.ageHours === null) return "last run unknown";
+  const days = Math.floor(status.ageHours / 24);
+  return `last run ${days} ${days === 1 ? "day" : "days"} ago`;
+}
+
+/** Visible text of the Lab badge. */
+export function feedStatusLabel(status: FeedStatus): string {
+  switch (status.state) {
+    case "live":
+      return "Live";
+    case "simulated":
+      return "Simulated feed";
+    case "stale": {
+      const phrase = lastRunPhrase(status);
+      return phrase.charAt(0).toUpperCase() + phrase.slice(1);
+    }
+  }
+}
+
+/** Accessible name of the digest carousel, so it never claims more than the badge. */
+export function carouselAriaLabel(status: FeedStatus): string {
+  switch (status.state) {
+    case "live":
+      return "Morning digest — live output from homelab-gitops";
+    case "simulated":
+      return "Morning digest — simulated feed, not real agent output";
+    case "stale":
+      return `Morning digest — output from homelab-gitops, ${lastRunPhrase(status)}`;
+  }
+}
+
+/**
+ * Properties of the server-side `digest_feed_requested` event. `live` keeps
+ * its original meaning (the real feed answered) so existing insights don't
+ * shift; `feed_state` and `newest_digest_age_hours` say whether it was current.
+ */
+export function digestFeedEventProperties(result: DigestResult) {
+  return {
+    live: result.live,
+    feed_state: result.status.state,
+    newest_digest_age_hours: result.status.ageHours,
+    digest_count: result.digests.length,
+  };
+}
+
+export async function getDigests(now: Date = new Date()): Promise<DigestResult> {
   const secret = process.env.DIGEST_READ_SECRET;
   if (secret) {
     try {
@@ -116,14 +209,22 @@ export async function getDigests(): Promise<DigestResult> {
       if (res.ok) {
         const data = (await res.json()) as { digests?: Digest[] };
         if (data.digests && data.digests.length > 0) {
-          return { digests: data.digests, live: true };
+          return {
+            digests: data.digests,
+            live: true,
+            status: getFeedStatus(data.digests, true, now),
+          };
         }
       }
     } catch {
       // digest-agent unreachable — fall through to the mock below.
     }
   }
-  return { digests: MOCK_DIGESTS, live: false };
+  return {
+    digests: MOCK_DIGESTS,
+    live: false,
+    status: getFeedStatus(MOCK_DIGESTS, false, now),
+  };
 }
 
 export function flattenDigests(digests: Digest[]): DigestSlide[] {

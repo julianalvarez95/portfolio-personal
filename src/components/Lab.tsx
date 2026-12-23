@@ -1,16 +1,15 @@
 import { lab } from "@/data/lab";
-import { getDigests, flattenDigests } from "@/lib/digest";
+import { getDigests } from "@/lib/digest";
 import { SectionHeading } from "./SectionHeading";
 import { StatBlock } from "./StatBlock";
 import { LabDiagram } from "./LabDiagram";
-import { MorningDigestCarousel } from "./MorningDigestCarousel";
+import { DigestFeed } from "./DigestFeed";
 import { BrandIcon } from "./icons/BrandIcon";
 import { LabRepoLink } from "./LabRepoLink";
 import styles from "./Lab.module.css";
 
 export async function Lab() {
-  const { digests, live } = await getDigests();
-  const digestSlides = flattenDigests(digests);
+  const { digests, status } = await getDigests();
 
   return (
     <section id="lab" className="section">
@@ -37,26 +36,7 @@ export async function Lab() {
 
         <LabDiagram />
 
-        <div className={styles.digestHeader}>
-          <h3 className={styles.project}>Morning digest</h3>
-          <p className={styles.tagline}>
-            Actual daily output from the morning-digest CronJob above, pulled
-            in via a Vercel Eve agent.
-          </p>
-          <div className={styles.digestMeta}>
-            <span className={live ? styles.liveTag : styles.simulatedTag}>
-              <span
-                className={live ? styles.liveDot : styles.simulatedDot}
-                aria-hidden="true"
-              />
-              {live ? "Live" : "Simulated feed"}
-            </span>
-            <a className={styles.pipelineLink} href="#lab-diagram">
-              ↑ View pipeline
-            </a>
-          </div>
-        </div>
-        <MorningDigestCarousel slides={digestSlides} />
+        <DigestFeed digests={digests} status={status} />
 
         <div className={styles.footer}>
           <ul className={styles.stack}>
