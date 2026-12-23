@@ -52,12 +52,22 @@ test.describe("digest carousel pause (WCAG 2.2.2)", () => {
     await expect(activeSlide(page)).toContainText("02 / 08");
   });
 
-  test("touch: tapping the toggle stops auto-advance", async ({ page }, testInfo) => {
+  test("touch: tapping the toggle stops auto-advance, holds, and resumes", async ({ page }, testInfo) => {
     test.skip(!testInfo.project.use.hasTouch, "touch-only check");
     await pauseButton(page).tap();
     await expect(resumeButton(page)).toBeVisible();
+
+    // Tap somewhere non-interactive so focus leaves the toggle: the stop
+    // must hold on its own, not ride on a focus-pause.
+    await activeSlide(page).locator("p").tap();
+    await expect(resumeButton(page)).not.toBeFocused();
     await page.clock.runFor(AUTO_ADVANCE_MS * 2);
     await expect(activeSlide(page)).toContainText("01 / 08");
+
+    // Positive control: resuming by tap brings auto-advance back.
+    await resumeButton(page).tap();
+    await page.clock.runFor(AUTO_ADVANCE_MS);
+    await expect(activeSlide(page)).toContainText("02 / 08");
   });
 });
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import posthog from "posthog-js";
 import { useInView } from "@/lib/useInView";
 import { formatDigestDate } from "@/lib/format";
@@ -8,6 +8,17 @@ import type { DigestSlide } from "@/lib/digest";
 import styles from "./MorningDigestCarousel.module.css";
 
 const AUTO_ADVANCE_MS = 7000;
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+
+function subscribeReducedMotion(onChange: () => void) {
+  const mql = window.matchMedia?.(REDUCED_MOTION_QUERY);
+  mql?.addEventListener("change", onChange);
+  return () => mql?.removeEventListener("change", onChange);
+}
+
+function getReducedMotion() {
+  return window.matchMedia?.(REDUCED_MOTION_QUERY).matches ?? false;
+}
 
 export function MorningDigestCarousel({
   slides,
@@ -26,19 +37,21 @@ export function MorningDigestCarousel({
   // touch has no hover.
   const [paused, setPaused] = useState(false);
   const [stopped, setStopped] = useState(false);
-  const reduceMotionRef = useRef(false);
-
-  useEffect(() => {
-    reduceMotionRef.current =
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-  }, []);
+  // Read live, not once at mount: the CSS that hides the pause toggle under
+  // reduced motion reacts live too, and the two must agree, or turning the
+  // setting on mid-visit would hide the toggle while slides keep moving.
+  const reduceMotion = useSyncExternalStore(
+    subscribeReducedMotion,
+    getReducedMotion,
+    () => false
+  );
 
   useEffect(() => {
     if (
       !inView ||
       paused ||
       stopped ||
-      reduceMotionRef.current ||
+      reduceMotion ||
       slides.length <= 1
     )
       return;
@@ -46,7 +59,7 @@ export function MorningDigestCarousel({
       setIndex((i) => (i + 1) % slides.length);
     }, AUTO_ADVANCE_MS);
     return () => clearInterval(id);
-  }, [inView, paused, stopped, slides.length]);
+  }, [inView, paused, stopped, reduceMotion, slides.length]);
 
   const goTo = useCallback(
     (next: number, direction: "prev" | "next") => {

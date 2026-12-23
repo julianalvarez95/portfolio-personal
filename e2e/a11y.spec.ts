@@ -24,13 +24,21 @@ async function revealEverySection(page: Page) {
     step: Math.max(200, Math.floor(window.innerHeight / 2)),
   }));
   for (let y = 0; y <= scrollHeight; y += step) {
-    await page.evaluate((top) => window.scrollTo(0, top), y);
+    // "instant": globals.css sets scroll-behavior: smooth, which would let
+    // the real position lag behind the loop and skip the bottom sections.
+    await page.evaluate(
+      (top) => window.scrollTo({ top, behavior: "instant" }),
+      y,
+    );
     // Real time, not the page's fake clock: IntersectionObserver delivery
     // needs a rendering frame.
     await page.waitForTimeout(100);
   }
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await expect(page.locator("main [data-revealed]").first()).toBeAttached();
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  // Every Reveal wrapper must have flipped: axe skips opacity-0 text, so an
+  // unrevealed section would pass the scan without being checked.
+  await expect(page.locator("main [data-reveal]").first()).toBeAttached();
+  await expect(page.locator("main [data-reveal]:not([data-revealed])")).toHaveCount(0);
 
   // Let every finite animation/transition settle (Reveal's entrances run
   // on wall-clock CSS time). Infinite ones, like ScrollIndicator's drop,
@@ -39,7 +47,11 @@ async function revealEverySection(page: Page) {
     Promise.all(
       document
         .getAnimations()
-        .filter((a) => a.effect?.getTiming().iterations !== Infinity)
+        .filter(
+          (a) =>
+            a.playState === "running" &&
+            a.effect?.getTiming().iterations !== Infinity,
+        )
         .map((a) => a.finished.catch(() => undefined)),
     ),
   );
@@ -63,6 +75,12 @@ test.describe("accessibility (axe)", () => {
       .join("\n");
     await testInfo.attach("axe-violations.json", {
       body: JSON.stringify(results.violations, null, 2),
+      contentType: "application/json",
+    });
+    // Checks axe couldn't decide (e.g. contrast over translucent layers).
+    // Not a failure, but kept in the report for a human look.
+    await testInfo.attach("axe-incomplete.json", {
+      body: JSON.stringify(results.incomplete, null, 2),
       contentType: "application/json",
     });
 
