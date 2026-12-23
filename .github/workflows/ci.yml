@@ -1,0 +1,72 @@
+# The gate every change has to pass before it reaches main. Written by hand,
+# outside the agent worker/verifier loop, on purpose: the gate isn't authored
+# by the same circuit it judges (issue #3).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Lint, typecheck, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
+      - name: Direction contract seed survives the build
+        run: |
+          grep -q 48c86ba9 .next/server/app/index.html \
+            || { echo "::error::seed 48c86ba9 missing from .next/server/app/index.html"; exit 1; }
+
+  playwright-version:
+    name: Resolve Playwright version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: v
+        # The container image below must match the installed @playwright/test
+        # exactly, or its bundled browsers won't be the ones the runner wants.
+        run: echo "version=$(jq -r '.packages["node_modules/@playwright/test"].version' package-lock.json)" >> "$GITHUB_OUTPUT"
+
+  e2e:
+    name: Playwright (4 projects)
+    needs: playwright-version
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Official image (Linux): the same renderer the visual baselines in
+    # e2e/baselines.spec.ts-snapshots/ were captured in.
+    container:
+      image: mcr.microsoft.com/playwright:v${{ needs.playwright-version.outputs.version }}-noble
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm ci
+      - run: npm run test:e2e
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
+          if-no-files-found: ignore

@@ -1,0 +1,49 @@
+# Regenerates the visual baselines of e2e/baselines.spec.ts in the official
+# Playwright Linux image (the renderer CI compares against) and commits them
+# to the branch it was run on. Never on main: a new baseline reaches main only
+# through a PR, where the image diff gets reviewed like any other change.
+name: Update visual baselines
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  playwright-version:
+    name: Resolve Playwright version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: v
+        run: echo "version=$(jq -r '.packages["node_modules/@playwright/test"].version' package-lock.json)" >> "$GITHUB_OUTPUT"
+
+  update:
+    name: Capture baselines
+    needs: playwright-version
+    if: github.ref != 'refs/heads/main'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: mcr.microsoft.com/playwright:v${{ needs.playwright-version.outputs.version }}-noble
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm ci
+      - run: >-
+          npx playwright test e2e/baselines.spec.ts
+          --project=desktop-chromium --project=mobile-chromium --project=reduced-motion
+          --update-snapshots=all
+      - name: Commit the new baselines to this branch
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add e2e/baselines.spec.ts-snapshots/
+          if git diff --cached --quiet; then echo "Baselines unchanged."; exit 0; fi
+          git commit -m "Update visual baselines (Linux, Playwright image)"
+          git push
