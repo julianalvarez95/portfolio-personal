@@ -83,9 +83,15 @@ test.describe("stats — count-up", () => {
     );
     expect(primedOnScreen).toBe(0);
 
+    // fixtures.ts installs a fake clock, but installed time still flows at
+    // wall-clock speed: pause it before the stat enters the viewport, or
+    // the 900 ms count-up finishes on its own during the settle wait below.
+    const now = await page.evaluate(() => Date.now());
+    await page.clock.pauseAt(now + 1_000);
+
     await block.scrollIntoViewIfNeeded();
     // Reveal's entrance (opacity + translate/scale, --dur-focal plus stagger)
-    // is a CSS transition on wall-clock time, which the frozen JS clock
+    // is a CSS transition on wall-clock time, which the paused JS clock
     // doesn't hold: let it settle so it can't be mistaken for a size change.
     await page.waitForTimeout(1_000);
     const boxBefore = await size(block);
@@ -99,7 +105,7 @@ test.describe("stats — count-up", () => {
       }).observe({ type: "layout-shift" });
     });
 
-    // The clock is frozen (fixtures.ts): step it until the first frame lands.
+    // Step the paused clock until the first frame lands.
     await expect
       .poll(async () => {
         await page.clock.runFor(100);
@@ -109,11 +115,12 @@ test.describe("stats — count-up", () => {
 
     // Mid-count: the overlay shows an intermediate number, screen readers
     // still get only the final value, and the box hasn't changed size.
-    const midText = await counter.textContent();
+    const midText = (await counter.textContent()) ?? "";
+    expect(midText).not.toBe("");
     expect(midText).not.toBe(FINAL);
     const aria = await block.ariaSnapshot();
     expect(aria).toContain(FINAL);
-    expect(aria).not.toContain(midText ?? "");
+    expect(aria).not.toContain(midText);
     expect(await size(block)).toEqual(boxBefore);
 
     await page.clock.runFor(1_000);
