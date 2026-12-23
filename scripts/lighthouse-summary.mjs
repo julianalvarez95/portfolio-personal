@@ -43,6 +43,24 @@ const rows = [
   ["Script transferred", scriptKb, (v) => `${v.toFixed(1)} kB`, ""],
 ];
 
+// Audits that cost points in a category, from the median-performance run, so
+// a red check says what to fix without opening the HTML report.
+function failingAudits() {
+  const perf = lhrs.map(score("performance"));
+  const rep = lhrs[perf.indexOf(median(perf))] ?? lhrs[0];
+  const lines = [];
+  for (const [id, cat] of Object.entries(rep?.categories ?? {})) {
+    if (id === "performance") continue;
+    for (const ref of cat.auditRefs) {
+      const a = rep.audits[ref.id];
+      if (ref.weight > 0 && a && a.score !== null && a.score < 1) {
+        lines.push(`- ${cat.title}: \`${ref.id}\` — ${a.title}${a.displayValue ? ` (${a.displayValue})` : ""}`);
+      }
+    }
+  }
+  return lines.length ? ["Audits losing points (outside Performance):", ...lines, ""] : [];
+}
+
 const md = [
   `### Lighthouse, mobile, median of ${lhrs.length} runs`,
   "",
@@ -55,6 +73,7 @@ const md = [
     return `| ${name} | **${fmt(median(vals))}** | ${vals.map(fmt).join(" · ")} | ${target} |`;
   }),
   "",
+  ...failingAudits(),
   ...(problems.length ? ["**Not a valid measurement:**", ...problems.map((p) => `- ${p}`), ""] : []),
 ].join("\n");
 
