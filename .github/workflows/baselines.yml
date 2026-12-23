@@ -1,0 +1,47 @@
+# Regenerates the visual baselines of e2e/baselines.spec.ts in the official
+# Playwright Linux image (the renderer CI compares against) and uploads them
+# as an artifact. It never commits: updating a baseline is a reviewed change,
+# so someone downloads the artifact, looks at the PNGs and commits them.
+name: Update visual baselines
+
+on:
+  workflow_dispatch:
+  # TEMPORARY, removed in the same PR: lets the first Linux baselines be
+  # generated from a branch before this file exists on main.
+  push:
+    branches: [ci/gate]
+
+permissions:
+  contents: read
+
+jobs:
+  playwright-version:
+    name: Resolve Playwright version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: v
+        run: echo "version=$(jq -r '.packages["node_modules/@playwright/test"].version' package-lock.json)" >> "$GITHUB_OUTPUT"
+
+  update:
+    name: Capture baselines
+    needs: playwright-version
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: mcr.microsoft.com/playwright:v${{ needs.playwright-version.outputs.version }}-noble
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm ci
+      - run: >-
+          npx playwright test e2e/baselines.spec.ts
+          --project=desktop-chromium --project=mobile-chromium --project=reduced-motion
+          --update-snapshots=all
+      - uses: actions/upload-artifact@v4
+        with:
+          name: visual-baselines-linux
+          path: e2e/baselines.spec.ts-snapshots/*-linux.png
+          if-no-files-found: error
+          retention-days: 14

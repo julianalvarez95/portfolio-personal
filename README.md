@@ -93,9 +93,16 @@ Open [http://localhost:3000](http://localhost:3000).
 npm run dev        # dev server
 npm run build      # production build (Turbopack)
 npm run lint       # eslint
+npm run typecheck  # next typegen + tsc --noEmit
 npm run test:e2e   # full Playwright regression suite
 npm run shots      # plain PNG artifacts per section/viewport, for visual review
 ```
+
+## CI
+
+`.github/workflows/ci.yml` runs on every PR and on `main`: lint, typecheck, `next build` (plus a check that the seed `48c86ba9` survives it) and the four Playwright projects inside the official Playwright Docker image.
+
+The visual baselines in `e2e/baselines.spec.ts-snapshots/` are Linux captures from that same image. To regenerate them after an intended visual change, run **Update visual baselines** from the Actions tab on your branch, download the `visual-baselines-linux` artifact, review the PNGs and commit them. Baselines captured on macOS won't match.
 
 ## Design system
 

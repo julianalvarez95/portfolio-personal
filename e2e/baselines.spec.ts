@@ -1,10 +1,11 @@
 import { test, expect } from "./fixtures";
 
 // Fase G's promoted visual regression baselines — 4 trusted snapshots, not
-// forty rubber-stamped ones. Platform-specific (rendered on Darwin/Chromium
-// locally): regenerate in the Playwright Docker image before relying on
-// these in Linux CI, per the plan's own note — a baseline captured on one
-// renderer will false-positive-fail on another's subpixel/font differences.
+// forty rubber-stamped ones. Platform-specific: captured on Linux in the
+// official Playwright Docker image, the same renderer CI uses (run the
+// "Update visual baselines" workflow to regenerate). A baseline captured on
+// another renderer (e.g. macOS) will false-positive-fail on its
+// subpixel/font differences.
 
 test.describe("baselines — hero", () => {
   test("hero", async ({ page }) => {
